@@ -3,6 +3,8 @@
 #include "widgets/GpsMapWidget.h"
 #include "widgets/TimelineWidget.h"
 #include "widgets/CameraControlBar.h"
+#include "widgets/WriteToCardDialog.h"
+#include "widgets/AppearanceDialog.h"
 #include "metadata/DjiMetadataParser.h"
 #include "utils/TimestampSync.h"
 #include <QSplitter>
@@ -10,8 +12,10 @@
 #include <QHBoxLayout>
 #include <QWidget>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QLabel>
 #include <QMessageBox>
+#include <QTimer>
 #include <QDebug>
 
 MainWindow::MainWindow(QWidget* parent)
@@ -33,6 +37,9 @@ MainWindow::MainWindow(QWidget* parent)
     connect(m_deviceWatcher, &DeviceWatcher::djiDriveDetected,
             this, &MainWindow::onDjiDriveDetected);
     m_deviceWatcher->install();
+
+    // Detect devices that were already connected before the app started
+    QTimer::singleShot(0, m_deviceWatcher, &DeviceWatcher::scanExisting);
 }
 
 MainWindow::~MainWindow() = default;
@@ -45,11 +52,9 @@ void MainWindow::setupUi() {
     mainLayout->setContentsMargins(0, 0, 0, 0);
     mainLayout->setSpacing(0);
 
-    // Control bar at top
     m_controlBar = new CameraControlBar(this);
     mainLayout->addWidget(m_controlBar);
 
-    // Video panels
     m_frontWidget = new VideoWidget("前摄 (Front)", this);
     m_rearWidget  = new VideoWidget("后摄 (Rear)",  this);
 
@@ -58,7 +63,6 @@ void MainWindow::setupUi() {
     videoSplitter->addWidget(m_rearWidget);
     videoSplitter->setSizes({640, 640});
 
-    // Map
     m_mapWidget = new GpsMapWidget(this);
     m_mapWidget->setMinimumHeight(180);
 
@@ -69,12 +73,13 @@ void MainWindow::setupUi() {
 
     mainLayout->addWidget(vertSplitter, 1);
 
-    // Timeline
     m_timeline = new TimelineWidget(this);
     mainLayout->addWidget(m_timeline);
 
-    // Connect control bar signals
     connect(m_controlBar, &CameraControlBar::openFolderClicked,  this, &MainWindow::onOpenFolder);
+    connect(m_controlBar, &CameraControlBar::importVideoClicked, this, &MainWindow::onImportVideo);
+    connect(m_controlBar, &CameraControlBar::writeToCardClicked, this, &MainWindow::onWriteToCard);
+    connect(m_controlBar, &CameraControlBar::appearanceClicked,  this, &MainWindow::onAppearance);
     connect(m_controlBar, &CameraControlBar::playPauseClicked,   this, &MainWindow::onPlayPause);
     connect(m_controlBar, &CameraControlBar::stopClicked,        this, &MainWindow::onStop);
     connect(m_controlBar, &CameraControlBar::stepBackClicked,    this, &MainWindow::onStepBack);
@@ -93,6 +98,80 @@ void MainWindow::onOpenFolder() {
     loadFolder(dir);
 }
 
+void MainWindow::onImportVideo() {
+    QStringList files = QFileDialog::getOpenFileNames(
+        this, "导入视频文件", QString(),
+        "视频文件 (*.mp4 *.MP4 *.mov *.MOV *.avi *.AVI *.mkv *.MKV);;所有文件 (*)");
+    if (files.isEmpty()) return;
+
+    m_syncCtrl->clear();
+    m_segments.clear();
+    m_frontMeta.clear();
+    m_rearMeta.clear();
+
+    QStringList segNames;
+    for (int i = 0; i < files.size(); ++i) {
+        MediaFilePair pair;
+        pair.frontCamera = files[i];
+        pair.segmentId   = QString::number(i + 1).rightJustified(4, '0');
+        m_segments.append(pair);
+        m_frontMeta.append(CameraMetadata{});
+        m_rearMeta.append(CameraMetadata{});
+        segNames << QFileInfo(files[i]).baseName();
+    }
+
+    m_controlBar->setSegments(segNames);
+    loadSegment(0);
+}
+
+void MainWindow::onWriteToCard() {
+    WriteToCardDialog dlg(this);
+    dlg.exec();
+}
+
+void MainWindow::onAppearance() {
+    AppearanceDialog dlg(this);
+    dlg.setPanelAlpha(m_panelAlpha);
+    dlg.setCurrentBackground(m_backgroundPath);
+    connect(&dlg, &AppearanceDialog::panelAlphaChanged,  this, &MainWindow::onPanelAlphaChanged);
+    connect(&dlg, &AppearanceDialog::backgroundChanged,  this, &MainWindow::onBackgroundChanged);
+    dlg.exec();
+}
+
+void MainWindow::onPanelAlphaChanged(int alpha) {
+    m_panelAlpha = alpha;
+    m_controlBar->setPanelAlpha(alpha);
+    m_frontWidget->setPanelAlpha(alpha);
+    m_rearWidget->setPanelAlpha(alpha);
+    m_mapWidget->setPanelAlpha(alpha);
+    m_timeline->setPanelAlpha(alpha);
+}
+
+void MainWindow::onBackgroundChanged(const QString& imagePath) {
+    m_backgroundPath = imagePath;
+    if (imagePath.isEmpty()) {
+        centralWidget()->setStyleSheet("background: #0d0d14;");
+    } else {
+        // Use QPalette so the background shows through transparent child widgets
+        centralWidget()->setStyleSheet(
+            QString("background-image: url(\"%1\"); background-position: center; "
+                    "background-repeat: no-repeat; background-attachment: fixed;")
+            .arg(imagePath));
+    }
+}
+
+void MainWindow::onDjiDriveDetected(const DjiDriveInfo& info) {
+    auto btn = QMessageBox::question(
+        this,
+        "检测到 DJI 设备",
+        QString("检测到 %1（%2）\n是否自动加载视频文件夹？")
+            .arg(info.modelName, info.drivePath),
+        QMessageBox::Yes | QMessageBox::No,
+        QMessageBox::Yes);
+    if (btn == QMessageBox::Yes)
+        loadFolder(info.drivePath + "DCIM");
+}
+
 void MainWindow::loadFolder(const QString& dir) {
     MediaFileScanner scanner(dir);
     m_segments = scanner.scan();
@@ -102,7 +181,6 @@ void MainWindow::loadFolder(const QString& dir) {
         return;
     }
 
-    // Parse metadata for all segments
     m_frontMeta.clear();
     m_rearMeta.clear();
     QStringList segNames;
@@ -119,17 +197,6 @@ void MainWindow::loadFolder(const QString& dir) {
     loadSegment(0);
 }
 
-void MainWindow::onDjiDriveDetected(const QString& drivePath) {
-    auto btn = QMessageBox::question(
-        this,
-        "检测到 DJI 设备",
-        QString("检测到 DJI 设备：%1\n是否自动加载视频文件夹？").arg(drivePath),
-        QMessageBox::Yes | QMessageBox::No,
-        QMessageBox::Yes);
-    if (btn == QMessageBox::Yes)
-        loadFolder(drivePath + "DCIM");
-}
-
 void MainWindow::loadSegment(int index) {
     if (index < 0 || index >= m_segments.size()) return;
     m_currentSegment = index;
@@ -143,7 +210,6 @@ void MainWindow::loadSegment(int index) {
 
     qint64 rearOffset = 0;
     if (!seg.rearCamera.isEmpty()) {
-        // Calculate time offset between front and rear cameras
         const auto& frontMeta = m_frontMeta[index];
         const auto& rearMeta  = m_rearMeta[index];
         if (frontMeta.recordingStart.isValid() && rearMeta.recordingStart.isValid())
@@ -157,7 +223,6 @@ void MainWindow::loadSegment(int index) {
         m_rearWidget->setVisible(false);
     }
 
-    // Load GPS track into map
     const auto& frontMeta = m_frontMeta[index];
     if (frontMeta.hasGps())
         m_mapWidget->setGpsTrack(frontMeta.gpsTrack);
@@ -174,12 +239,9 @@ void MainWindow::onSegmentSelected(int index) {
 
 void MainWindow::onPlayPause() {
     if (m_syncCtrl->masterPosition() == 0 && m_currentSegment < 0) return;
-
     bool playing = m_frontPlayer->isPlaying();
-    if (playing)
-        m_syncCtrl->pause();
-    else
-        m_syncCtrl->play();
+    if (playing) m_syncCtrl->pause();
+    else         m_syncCtrl->play();
     m_controlBar->setPlaying(!playing);
 }
 
@@ -189,40 +251,28 @@ void MainWindow::onStop() {
 }
 
 void MainWindow::onStepBack() {
-    qint64 pos = m_syncCtrl->masterPosition();
-    m_syncCtrl->seekTo(qMax(0LL, pos - 5000));
+    m_syncCtrl->seekTo(qMax(0LL, m_syncCtrl->masterPosition() - 5000));
 }
 
 void MainWindow::onStepForward() {
-    qint64 pos = m_syncCtrl->masterPosition();
-    qint64 dur = m_syncCtrl->masterDuration();
-    m_syncCtrl->seekTo(qMin(dur, pos + 5000));
+    m_syncCtrl->seekTo(qMin(m_syncCtrl->masterDuration(), m_syncCtrl->masterPosition() + 5000));
 }
 
-void MainWindow::onSeek(qint64 ms) {
-    m_syncCtrl->seekTo(ms);
-}
-
-void MainWindow::onSpeedChanged(float speed) {
-    m_syncCtrl->setPlaybackRate(speed);
-}
+void MainWindow::onSeek(qint64 ms)          { m_syncCtrl->seekTo(ms); }
+void MainWindow::onSpeedChanged(float speed) { m_syncCtrl->setPlaybackRate(speed); }
 
 void MainWindow::onVolumeChanged(float volume) {
     m_frontPlayer->setVolume(volume);
-    m_rearPlayer->setVolume(0.0f); // mute rear to avoid echo
+    m_rearPlayer->setVolume(0.0f);
 }
 
 void MainWindow::onMasterPositionChanged(qint64 ms) {
     m_timeline->setPosition(ms);
-
-    // Update IMU overlay
     if (m_currentSegment >= 0 && m_currentSegment < m_frontMeta.size()) {
         const auto& meta = m_frontMeta[m_currentSegment];
         if (meta.hasImu())
             m_frontWidget->updateImu(meta.imuAtOffset(ms));
     }
-
-    // Update GPS map
     m_mapWidget->setCurrentPosition(ms);
 }
 

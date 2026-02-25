@@ -7,7 +7,7 @@ int main(int argc, char* argv[]) {
     app.setApplicationName("DJI Osmo Action Player");
     app.setApplicationVersion("1.0.0");
     app.setOrganizationName("DJI Tools");
-    app.setWindowIcon(QIcon(":/app.ico"));
+    app.setWindowIcon(QIcon(":/app_icon.png"));
 
     MainWindow w;
     w.show();

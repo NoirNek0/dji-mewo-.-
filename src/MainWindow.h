@@ -20,6 +20,11 @@ public:
 
 private slots:
     void onOpenFolder();
+    void onImportVideo();
+    void onWriteToCard();
+    void onAppearance();
+    void onPanelAlphaChanged(int alpha);
+    void onBackgroundChanged(const QString& imagePath);
     void onSegmentSelected(int index);
     void onPlayPause();
     void onStop();
@@ -30,33 +35,30 @@ private slots:
     void onVolumeChanged(float volume);
     void onMasterPositionChanged(qint64 ms);
     void onMasterDurationChanged(qint64 ms);
-    void onDjiDriveDetected(const QString& drivePath);
+    void onDjiDriveDetected(const DjiDriveInfo& info);
 
 private:
     void setupUi();
     void loadFolder(const QString& dir);
     void loadSegment(int index);
-    void updateTimeLabel(qint64 posMs, qint64 durMs);
 
-    // Widgets
     VideoWidget*      m_frontWidget;
     VideoWidget*      m_rearWidget;
     GpsMapWidget*     m_mapWidget;
     TimelineWidget*   m_timeline;
     CameraControlBar* m_controlBar;
 
-    // Playback
     VideoPlayer*    m_frontPlayer;
     VideoPlayer*    m_rearPlayer;
     SyncController* m_syncCtrl;
 
-    // USB device watcher
     DeviceWatcher* m_deviceWatcher = nullptr;
 
-    // Data
     QVector<MediaFilePair>   m_segments;
     QVector<CameraMetadata>  m_frontMeta;
     QVector<CameraMetadata>  m_rearMeta;
-    int m_currentSegment = -1;
+    int    m_currentSegment = -1;
     qint64 m_duration = 0;
+    int    m_panelAlpha = 220;
+    QString m_backgroundPath;
 };

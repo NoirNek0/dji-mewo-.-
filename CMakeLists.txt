@@ -30,6 +30,8 @@ set(SOURCES
     src/widgets/ImuOverlayWidget.cpp
     src/widgets/TimelineWidget.cpp
     src/widgets/CameraControlBar.cpp
+    src/widgets/WriteToCardDialog.cpp
+    src/widgets/AppearanceDialog.cpp
     src/utils/TimestampSync.cpp
 )
 
@@ -48,6 +50,8 @@ set(HEADERS
     src/widgets/ImuOverlayWidget.h
     src/widgets/TimelineWidget.h
     src/widgets/CameraControlBar.h
+    src/widgets/WriteToCardDialog.h
+    src/widgets/AppearanceDialog.h
     src/utils/TimestampSync.h
 )
 
@@ -92,6 +96,10 @@ if(WIN32)
                 --multimedia
                 --dir "${CMAKE_BINARY_DIR}/deploy"
                 "$<TARGET_FILE:DjiOsmoPlayer>"
+        # Bundle ffmpeg for LRF transcoding
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "C:/Users/ASUS/AppData/Local/oopz/ffmpeg.exe"
+                "${CMAKE_BINARY_DIR}/deploy/ffmpeg.exe"
         COMMENT "Running windeployqt into deploy/..."
         VERBATIM
     )

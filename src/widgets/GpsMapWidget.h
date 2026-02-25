@@ -16,6 +16,7 @@ public:
     void setGpsTrack(const QVector<GpsPoint>& track);
     void setCurrentPosition(qint64 videoOffsetMs);
     void clearTrack();
+    void setPanelAlpha(int alpha);  // 0-255
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -31,6 +32,7 @@ private:
     QPointF m_center;       // center in tile coordinates
     QPoint m_dragStart;
     bool m_dragging = false;
+    int  m_panelAlpha = 255;
 
     QPointF latLonToTile(double lat, double lon) const;
     QPointF tileToScreen(const QPointF& tile) const;

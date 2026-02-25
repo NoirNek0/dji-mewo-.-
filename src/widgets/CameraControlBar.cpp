@@ -14,10 +14,14 @@ static QString formatTime(qint64 ms) {
 CameraControlBar::CameraControlBar(QWidget* parent)
     : QWidget(parent)
 {
-    setStyleSheet("background: #1e1e2e; color: white;");
+    setAttribute(Qt::WA_TranslucentBackground);
+    setStyleSheet("background: rgba(30,30,46,220); color: white;");
     setFixedHeight(40);
 
-    m_openBtn      = new QPushButton("📂 打开", this);
+    m_openBtn       = new QPushButton("📂 打开", this);
+    m_importBtn     = new QPushButton("🎬 导入视频", this);
+    m_writeBtn      = new QPushButton("💾 写入相机", this);
+    m_appearanceBtn = new QPushButton("⚙ 杂项", this);
     m_segmentCombo = new QComboBox(this);
     m_stopBtn      = new QPushButton("⏹", this);
     m_stepBackBtn  = new QPushButton("⏮", this);
@@ -41,13 +45,16 @@ CameraControlBar::CameraControlBar(QWidget* parent)
     QString btnStyle = "QPushButton { background: #333; color: white; border: none; "
                        "padding: 4px 8px; border-radius: 3px; }"
                        "QPushButton:hover { background: #555; }";
-    for (auto* btn : {m_openBtn, m_stopBtn, m_stepBackBtn, m_playBtn, m_stepFwdBtn})
+    for (auto* btn : {m_openBtn, m_importBtn, m_writeBtn, m_appearanceBtn, m_stopBtn, m_stepBackBtn, m_playBtn, m_stepFwdBtn})
         btn->setStyleSheet(btnStyle);
 
     auto* layout = new QHBoxLayout(this);
     layout->setContentsMargins(6, 2, 6, 2);
     layout->setSpacing(4);
     layout->addWidget(m_openBtn);
+    layout->addWidget(m_importBtn);
+    layout->addWidget(m_writeBtn);
+    layout->addWidget(m_appearanceBtn);
     layout->addWidget(m_segmentCombo);
     layout->addStretch();
     layout->addWidget(m_stopBtn);
@@ -61,7 +68,10 @@ CameraControlBar::CameraControlBar(QWidget* parent)
     layout->addWidget(m_volumeSlider);
     layout->addWidget(m_timeLabel);
 
-    connect(m_openBtn,      &QPushButton::clicked, this, &CameraControlBar::openFolderClicked);
+    connect(m_openBtn,       &QPushButton::clicked, this, &CameraControlBar::openFolderClicked);
+    connect(m_importBtn,     &QPushButton::clicked, this, &CameraControlBar::importVideoClicked);
+    connect(m_writeBtn,      &QPushButton::clicked, this, &CameraControlBar::writeToCardClicked);
+    connect(m_appearanceBtn, &QPushButton::clicked, this, &CameraControlBar::appearanceClicked);
     connect(m_playBtn,      &QPushButton::clicked, this, &CameraControlBar::playPauseClicked);
     connect(m_stopBtn,      &QPushButton::clicked, this, &CameraControlBar::stopClicked);
     connect(m_stepBackBtn,  &QPushButton::clicked, this, &CameraControlBar::stepBackClicked);
@@ -91,8 +101,11 @@ void CameraControlBar::setPlaying(bool playing) {
     m_playBtn->setText(playing ? "⏸" : "▶");
 }
 
+void CameraControlBar::setPanelAlpha(int alpha) {
+    setStyleSheet(QString("background: rgba(30,30,46,%1); color: white;").arg(alpha));
+}
+
 void CameraControlBar::setDuration(qint64 ms) {
-    // Update time label format
     Q_UNUSED(ms)
 }
 

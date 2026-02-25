@@ -9,7 +9,7 @@ GpsMapWidget::GpsMapWidget(QWidget* parent)
     : QWidget(parent)
 {
     setMinimumHeight(150);
-    setStyleSheet("background: #1a1a2e;");
+    setAttribute(Qt::WA_TranslucentBackground);
     setMouseTracking(true);
 }
 
@@ -80,12 +80,17 @@ void GpsMapWidget::fitTrack() {
     m_center = latLonToTile(centerLat, centerLon);
 }
 
+void GpsMapWidget::setPanelAlpha(int alpha) {
+    m_panelAlpha = alpha;
+    update();
+}
+
 void GpsMapWidget::paintEvent(QPaintEvent*) {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
 
-    // Background
-    p.fillRect(rect(), QColor(26, 26, 46));
+    // Background with adjustable alpha
+    p.fillRect(rect(), QColor(26, 26, 46, m_panelAlpha));
 
     if (m_track.isEmpty()) {
         p.setPen(QColor(100, 100, 120));

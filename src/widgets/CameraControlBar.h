@@ -15,6 +15,7 @@ public:
     void setPlaying(bool playing);
     void setDuration(qint64 ms);
     void setPosition(qint64 ms);
+    void setPanelAlpha(int alpha);  // 0-255
 
 signals:
     void playPauseClicked();
@@ -25,9 +26,15 @@ signals:
     void volumeChanged(float volume);
     void segmentSelected(int index);
     void openFolderClicked();
+    void importVideoClicked();
+    void writeToCardClicked();
+    void appearanceClicked();
 
 private:
     QPushButton* m_openBtn;
+    QPushButton* m_importBtn;
+    QPushButton* m_writeBtn;
+    QPushButton* m_appearanceBtn;
     QComboBox*   m_segmentCombo;
     QPushButton* m_stopBtn;
     QPushButton* m_stepBackBtn;

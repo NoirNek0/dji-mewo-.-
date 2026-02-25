@@ -6,11 +6,12 @@ TimelineWidget::TimelineWidget(QWidget* parent)
     : QWidget(parent)
 {
     setFixedHeight(28);
-    setStyleSheet("background: #111;");
+    setAttribute(Qt::WA_TranslucentBackground);
     setCursor(Qt::PointingHandCursor);
 }
 
 void TimelineWidget::setPosition(qint64 ms) {
+    if (m_seeking) return;   // ignore player updates while user is dragging
     if (m_position == ms) return;
     m_position = ms;
     update();
@@ -36,8 +37,16 @@ QString TimelineWidget::formatTime(qint64 ms) {
     return QString("%1:%2").arg(m, 2, 10, QChar('0')).arg(s, 2, 10, QChar('0'));
 }
 
+void TimelineWidget::setPanelAlpha(int alpha) {
+    m_panelAlpha = alpha;
+    update();
+}
+
 void TimelineWidget::paintEvent(QPaintEvent*) {
     QPainter p(this);
+
+    // Widget background with adjustable alpha
+    p.fillRect(rect(), QColor(17, 17, 17, m_panelAlpha));
 
     // Track background
     QRect track(0, 10, width(), 8);
@@ -68,11 +77,21 @@ void TimelineWidget::paintEvent(QPaintEvent*) {
 void TimelineWidget::mousePressEvent(QMouseEvent* event) {
     if (event->button() == Qt::LeftButton) {
         m_seeking = true;
-        emit seekRequested(xToMs(event->pos().x()));
+        m_position = xToMs(event->pos().x());
+        update();
+        emit seekRequested(m_position);
     }
 }
 
 void TimelineWidget::mouseMoveEvent(QMouseEvent* event) {
-    if (m_seeking && (event->buttons() & Qt::LeftButton))
-        emit seekRequested(xToMs(event->pos().x()));
+    if (m_seeking && (event->buttons() & Qt::LeftButton)) {
+        m_position = xToMs(event->pos().x());
+        update();
+        emit seekRequested(m_position);
+    }
+}
+
+void TimelineWidget::mouseReleaseEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton)
+        m_seeking = false;
 }

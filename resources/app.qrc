@@ -2,5 +2,9 @@
 <RCC version="1.0">
   <qresource prefix="/">
     <file>app.ico</file>
+    <file>app_icon.png</file>
+    <file>preset1.png</file>
+    <file>preset2.png</file>
+    <file>preset3.png</file>
   </qresource>
 </RCC>

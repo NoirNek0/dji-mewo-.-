@@ -39,6 +39,11 @@ void VideoWidget::setOverlayVisible(bool visible) {
     m_overlay->setVisible(visible);
 }
 
+void VideoWidget::setPanelAlpha(int alpha) {
+    if (auto* lbl = qobject_cast<QLabel*>(m_labelWidget))
+        lbl->setStyleSheet(QString("background: rgba(0,0,0,%1); color: white; font-size: 11px; padding: 2px;").arg(alpha));
+}
+
 void VideoWidget::resizeEvent(QResizeEvent* event) {
     QWidget::resizeEvent(event);
     // Overlay covers the video area (below the label)

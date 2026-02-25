@@ -17,6 +17,7 @@ public:
     void setLabel(const QString& label);
     void updateImu(const ImuFrame& frame);
     void setOverlayVisible(bool visible);
+    void setPanelAlpha(int alpha);  // 0-255
 
 protected:
     void resizeEvent(QResizeEvent* event) override;

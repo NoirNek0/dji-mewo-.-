@@ -9,23 +9,21 @@
 #  include <dbt.h>
 #endif
 
-DeviceWatcher::DeviceWatcher(QObject* parent)
-    : QObject(parent)
-{}
+DeviceWatcher::DeviceWatcher(QObject* parent) : QObject(parent) {}
 
-DeviceWatcher::~DeviceWatcher()
-{
-    uninstall();
-}
+DeviceWatcher::~DeviceWatcher() { uninstall(); }
 
-void DeviceWatcher::install()
-{
-    qApp->installNativeEventFilter(this);
-}
+void DeviceWatcher::install()   { qApp->installNativeEventFilter(this); }
+void DeviceWatcher::uninstall() { qApp->removeNativeEventFilter(this); }
 
-void DeviceWatcher::uninstall()
+void DeviceWatcher::scanExisting()
 {
-    qApp->removeNativeEventFilter(this);
+    for (char c = 'C'; c <= 'Z'; ++c) {
+        QString root = QString("%1:/").arg(c);
+        DjiDriveInfo info = probeDrive(root);
+        if (!info.modelName.isEmpty())
+            emit djiDriveDetected(info);
+    }
 }
 
 bool DeviceWatcher::nativeEventFilter(const QByteArray& eventType,
@@ -33,67 +31,74 @@ bool DeviceWatcher::nativeEventFilter(const QByteArray& eventType,
 {
     Q_UNUSED(result)
 #ifdef Q_OS_WIN
-    if (eventType != "windows_generic_MSG")
-        return false;
-
+    if (eventType != "windows_generic_MSG") return false;
     auto* msg = static_cast<MSG*>(message);
-    if (msg->message != WM_DEVICECHANGE)
-        return false;
-    if (msg->wParam != DBT_DEVICEARRIVAL)
-        return false;
+    if (msg->message != WM_DEVICECHANGE)    return false;
+    if (msg->wParam  != DBT_DEVICEARRIVAL)  return false;
 
     auto* hdr = reinterpret_cast<DEV_BROADCAST_HDR*>(msg->lParam);
-    if (!hdr || hdr->dbch_devicetype != DBT_DEVTYP_VOLUME)
-        return false;
+    if (!hdr || hdr->dbch_devicetype != DBT_DEVTYP_VOLUME) return false;
 
     auto* vol = reinterpret_cast<DEV_BROADCAST_VOLUME*>(msg->lParam);
     QString drive = driveLetterFromMask(vol->dbcv_unitmask);
-    if (drive.isEmpty())
-        return false;
+    if (drive.isEmpty()) return false;
 
-    // Delay 500 ms so the filesystem is ready before we probe it
-    QTimer::singleShot(500, this, [this, drive]() {
-        if (isDjiDrive(drive))
-            emit djiDriveDetected(drive);
+    // Wait 800 ms for filesystem to be ready
+    QTimer::singleShot(800, this, [this, drive]() {
+        DjiDriveInfo info = probeDrive(drive);
+        if (!info.modelName.isEmpty())
+            emit djiDriveDetected(info);
     });
 #else
-    Q_UNUSED(eventType)
-    Q_UNUSED(message)
+    Q_UNUSED(eventType) Q_UNUSED(message)
 #endif
-    return false; // never consume the message
+    return false;
 }
 
 // static
 QString DeviceWatcher::driveLetterFromMask(quint32 unitMask)
 {
-    for (int i = 0; i < 26; ++i) {
+    for (int i = 0; i < 26; ++i)
         if (unitMask & (1u << i))
             return QString("%1:/").arg(QChar('A' + i));
-    }
     return {};
 }
 
 // static
-bool DeviceWatcher::isDjiDrive(const QString& rootPath)
+DjiDriveInfo DeviceWatcher::probeDrive(const QString& rootPath)
 {
+    DjiDriveInfo info;
+    info.drivePath = rootPath;
+
     QDir dcim(rootPath + "DCIM");
-    if (!dcim.exists())
-        return false;
+    if (!dcim.exists()) return info;  // not a camera card
 
-    static const QRegularExpression djiFile(
-        R"(^(GX\d{6}|DJI_\d{14}_\d{4}_[A-Z])\.MP4$)",
-        QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression reGX(
+        R"(^GX\d{6}\.MP4$)", QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression reDJI(
+        R"(^DJI_\d{14}_\d{4}_[A-Z]\.MP4$)", QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression reA5S(
+        R"(^DJI_\d{14}_\d{4}_S\.MP4$)", QRegularExpression::CaseInsensitiveOption);
 
-    // Check DCIM root and one level of subdirectories
-    QStringList dirsToCheck = { dcim.absolutePath() };
+    QStringList dirs = { dcim.absolutePath() };
     for (const QString& sub : dcim.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
-        dirsToCheck << dcim.filePath(sub);
+        dirs << dcim.filePath(sub);
 
-    for (const QString& path : dirsToCheck) {
+    bool foundGX = false, foundDJI = false, foundSlowMo = false;
+    for (const QString& path : dirs) {
         for (const QString& f : QDir(path).entryList(QDir::Files)) {
-            if (djiFile.match(f).hasMatch())
-                return true;
+            if (reGX.match(f).hasMatch())  foundGX = true;
+            if (reDJI.match(f).hasMatch()) foundDJI = true;
+            if (reA5S.match(f).hasMatch()) foundSlowMo = true;
         }
     }
-    return false;
+
+    if (foundGX)
+        info.modelName = "Osmo Action 3";
+    else if (foundDJI)
+        info.modelName = foundSlowMo ? "Osmo Action 5 Pro" : "Osmo Action 4";
+    else
+        info.modelName = "DJI 存储卡";  // DCIM exists but no files yet
+
+    return info;
 }
